@@ -1,0 +1,857 @@
+<!--
+  ====================================================================
+  قواعد الأمان المقترحة لـ Firebase Firestore (Firestore Security Rules):
+  ====================================================================
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      match /participants/{document=**} {
+        allow create: if true;
+        allow read, update, delete: if request.auth != null;
+      }
+    }
+  }
+-->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المشاركة والفوز بالهدايا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-yellow-start: #fffbeb;
+      --bg-yellow-mid: #fef08a;
+      --bg-yellow-end: #fde047;
+      --card-bg: #ffffff;
+      --card-tint: #fffdf5;
+      --primary: #eab308;
+      --primary-dark: #ca8a04;
+      --primary-darker: #a16207;
+      --accent: #f59e0b;
+      --text-main: #1f2937;
+      --text-muted: #6b7280;
+      --border-soft: #fde68a;
+      --success-bg: #fefce8;
+      --success-border: #facc15;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+      --error-border: #fecaca;
+      --shadow-card: 0 20px 50px rgba(161, 98, 7, 0.16), 0 4px 16px rgba(234, 179, 8, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(145deg, var(--bg-yellow-start) 0%, var(--bg-yellow-mid) 48%, var(--bg-yellow-end) 100%);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 14px;
+      line-height: 1.6;
+    }
+
+    .main-card {
+      width: 100%;
+      max-width: 520px;
+      background: linear-gradient(180deg, var(--card-bg) 0%, var(--card-tint) 100%);
+      border-radius: 28px;
+      padding: 28px 24px 30px;
+      box-shadow: var(--shadow-card);
+      border: 1.5px solid rgba(250, 204, 21, 0.55);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .main-card::before {
+      content: "";
+      position: absolute;
+      top: -90px;
+      left: -90px;
+      width: 200px;
+      height: 200px;
+      background: radial-gradient(circle, rgba(253, 224, 71, 0.28) 0%, rgba(253, 224, 71, 0) 70%);
+      pointer-events: none;
+    }
+
+    /* Wheel Section */
+    .wheel-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .wheel-wrapper {
+      position: relative;
+      width: min(340px, 82vw);
+      height: min(340px, 82vw);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 12px 24px rgba(161, 98, 7, 0.18));
+    }
+
+    .wheel-pointer {
+      position: absolute;
+      top: -12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      width: 34px;
+      height: 42px;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.22));
+      pointer-events: none;
+    }
+
+    .wheel-outer-ring {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      padding: 9px;
+      background: linear-gradient(145deg, #facc15, #ca8a04);
+      box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #wheelCanvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: block;
+      background: #fff;
+    }
+
+    .wheel-center-cap {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #ffffff, #fef08a);
+      border: 4px solid #ca8a04;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .btn-spin {
+      appearance: none;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #ffffff;
+      background: linear-gradient(135deg, #f59e0b 0%, #eab308 50%, #ca8a04 100%);
+      padding: 13px 34px;
+      border-radius: 999px;
+      box-shadow: 0 8px 20px rgba(202, 138, 4, 0.34);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 190px;
+    }
+
+    .btn-spin:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(202, 138, 4, 0.42);
+    }
+
+    .btn-spin:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-spin:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .prize-banner {
+      width: 100%;
+      background: var(--success-bg);
+      border: 2px dashed var(--success-border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      text-align: center;
+      display: none;
+      animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .prize-banner.visible {
+      display: block;
+    }
+
+    .prize-banner-label {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--primary-darker);
+      margin-bottom: 2px;
+    }
+
+    .prize-banner-value {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #854d0e;
+    }
+
+    /* Divider */
+    .section-divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-soft), transparent);
+      margin: 6px 0 22px;
+    }
+
+    /* Form Section */
+    .participant-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    .form-label .required-mark {
+      color: #dc2626;
+      margin-right: 3px;
+    }
+
+    .form-input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #ffffff;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 12px 15px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      outline: none;
+    }
+
+    .form-input::placeholder {
+      color: #9ca3af;
+      font-weight: 400;
+    }
+
+    .form-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.25);
+    }
+
+    .form-input[dir="ltr"] {
+      text-align: left;
+    }
+
+    .error-alert {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid var(--error-border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      display: none;
+      text-align: center;
+    }
+
+    .error-alert.visible {
+      display: block;
+    }
+
+    .btn-submit {
+      appearance: none;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      width: 100%;
+      font-family: inherit;
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #422006;
+      background: linear-gradient(135deg, #fde047 0%, #facc15 50%, #eab308 100%);
+      padding: 14px 20px;
+      border-radius: 16px;
+      margin-top: 4px;
+      box-shadow: 0 8px 20px rgba(234, 179, 8, 0.3);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(234, 179, 8, 0.4);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(66, 32, 6, 0.25);
+      border-top-color: #422006;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      display: none;
+    }
+
+    .btn-submit.loading .spinner {
+      display: inline-block;
+    }
+
+    /* Result Card */
+    .result-card {
+      display: none;
+      background: linear-gradient(180deg, #fefce8 0%, #fffbeb 100%);
+      border: 2px solid #facc15;
+      border-radius: 20px;
+      padding: 22px 18px;
+      text-align: center;
+      animation: popIn 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .result-card.visible {
+      display: block;
+    }
+
+    .result-badge {
+      width: 54px;
+      height: 54px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #facc15, #eab308);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 14px rgba(234, 179, 8, 0.35);
+    }
+
+    .result-title {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: #854d0e;
+      margin-bottom: 14px;
+    }
+
+    .result-details {
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 12px 16px;
+      border: 1px solid #fde68a;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: right;
+    }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.96rem;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed #fef08a;
+    }
+
+    .result-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .result-key {
+      color: var(--text-muted);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .result-val {
+      color: var(--text-main);
+      font-weight: 800;
+      word-break: break-word;
+    }
+
+    .result-val.prize-highlight {
+      color: #a16207;
+      background: #fef9c3;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid #fde047;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.95) translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 14px 10px;
+      }
+
+      .main-card {
+        padding: 22px 16px 24px;
+        border-radius: 22px;
+      }
+
+      .wheel-wrapper {
+        width: min(300px, 84vw);
+        height: min(300px, 84vw);
+      }
+
+      .wheel-center-cap {
+        width: 36px;
+        height: 36px;
+        border-width: 3px;
+      }
+
+      .btn-spin {
+        width: 100%;
+        padding: 12px 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="main-card">
+    <!-- قسم عجلة الحظ -->
+    <section class="wheel-section" aria-label="عجلة الحظ">
+      <div class="wheel-wrapper">
+        <svg class="wheel-pointer" viewBox="0 0 36 44" aria-hidden="true">
+          <path
+            d="M18 42 L3 14 C1 8 6 2 18 2 C30 2 35 8 33 14 Z"
+            fill="#dc2626"
+            stroke="#ffffff"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <circle cx="18" cy="13" r="4" fill="#ffffff" />
+        </svg>
+
+        <div class="wheel-outer-ring">
+          <canvas id="wheelCanvas" width="600" height="600"></canvas>
+        </div>
+
+        <div class="wheel-center-cap" aria-hidden="true"></div>
+      </div>
+
+      <button type="button" id="spinBtn" class="btn-spin">
+        <span>دوّر العجلة الآن</span>
+      </button>
+
+      <div id="prizeBanner" class="prize-banner" role="status" aria-live="polite">
+        <div class="prize-banner-label">مبارك! هديتك التي فزت بها هي:</div>
+        <div id="prizeBannerValue" class="prize-banner-value"></div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- نموذج إدخال البيانات -->
+    <form id="participantForm" class="participant-form" novalidate>
+      <div class="form-group">
+        <label for="firstName" class="form-label">
+          الاسم الأول <span class="required-mark">*</span>
+        </label>
+        <input
+          type="text"
+          id="firstName"
+          name="firstName"
+          class="form-input"
+          placeholder="أدخل الاسم الأول"
+          autocomplete="given-name"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="lastName" class="form-label">
+          الاسم الثاني <span class="required-mark">*</span>
+        </label>
+        <input
+          type="text"
+          id="lastName"
+          name="lastName"
+          class="form-input"
+          placeholder="أدخل الاسم الثاني"
+          autocomplete="family-name"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="phone" class="form-label">
+          رقم هاتف المشترك لشحن الهدية <span class="required-mark">*</span>
+        </label>
+        <input
+          type="tel"
+          id="phone"
+          name="phone"
+          dir="ltr"
+          class="form-input"
+          placeholder="05XXXXXXXX"
+          autocomplete="tel"
+          required
+        />
+      </div>
+
+      <div id="formError" class="error-alert" role="alert"></div>
+
+      <button type="submit" id="submitBtn" class="btn-submit">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="submitBtnText">تأكيد المشاركة</span>
+      </button>
+    </form>
+
+    <!-- بطاقة النتيجة بعد النجاح -->
+    <section id="resultCard" class="result-card" aria-live="polite">
+      <div class="result-badge" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </div>
+      <h2 class="result-title">تم تأكيد مشاركتك بنجاح!</h2>
+      <div class="result-details">
+        <div class="result-row">
+          <span class="result-key">الاسم الأول:</span>
+          <span id="resFirstName" class="result-val"></span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">الاسم الثاني:</span>
+          <span id="resLastName" class="result-val"></span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">رقم الهاتف:</span>
+          <span id="resPhone" class="result-val" dir="ltr"></span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">الهدية الفائزة:</span>
+          <span id="resPrize" class="result-val prize-highlight"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // =========================================================================
+    // إعدادات Firebase - الصق مفاتيح مشروعك هنا لاحقاً
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // =========================================================================
+    // إعدادات عجلة الحظ (5 هدايا متساوية)
+    // =========================================================================
+    const PRIZES = [
+      { label: "شحن 500 دج", lines: ["شحن", "500 دج"], bg: "#fef08a", text: "#713f12" },
+      { label: "شحن 1000 دج", lines: ["شحن", "1000 دج"], bg: "#facc15", text: "#422006" },
+      { label: "شحن 2000 دج", lines: ["شحن", "2000 دج"], bg: "#fffbeb", text: "#854d0e" },
+      { label: "اشتراك سنة سناب +", lines: ["اشتراك سنة", "سناب +"], bg: "#f59e0b", text: "#ffffff" },
+      { label: "اشتراك ستة أشهر سناب +", lines: ["اشتراك 6 أشهر", "سناب +"], bg: "#eab308", text: "#ffffff" }
+    ];
+
+    const SLICE_COUNT = PRIZES.length;
+    const SLICE_DEG = 360 / SLICE_COUNT;
+    const SLICE_RAD = (Math.PI * 2) / SLICE_COUNT;
+
+    const canvas = document.getElementById("wheelCanvas");
+    const ctx = canvas.getContext("2d");
+    const spinBtn = document.getElementById("spinBtn");
+    const prizeBanner = document.getElementById("prizeBanner");
+    const prizeBannerValue = document.getElementById("prizeBannerValue");
+
+    const form = document.getElementById("participantForm");
+    const firstNameInput = document.getElementById("firstName");
+    const lastNameInput = document.getElementById("lastName");
+    const phoneInput = document.getElementById("phone");
+    const formError = document.getElementById("formError");
+    const submitBtn = document.getElementById("submitBtn");
+    const submitBtnText = document.getElementById("submitBtnText");
+
+    const resultCard = document.getElementById("resultCard");
+    const resFirstName = document.getElementById("resFirstName");
+    const resLastName = document.getElementById("resLastName");
+    const resPhone = document.getElementById("resPhone");
+    const resPrize = document.getElementById("resPrize");
+
+    let currentRotationDeg = 0;
+    let isSpinning = false;
+    let isSubmitted = false;
+    let wonPrize = null;
+
+    function getCryptoRandomFloat() {
+      if (window.crypto && window.crypto.getRandomValues) {
+        const array = new Uint32Array(1);
+        window.crypto.getRandomValues(array);
+        return array[0] / (0xffffffff + 1);
+      }
+      return Math.random();
+    }
+
+    function drawWheel(rotationDeg) {
+      const size = canvas.width;
+      const center = size / 2;
+      const radius = center - 4;
+      const rotationRad = (rotationDeg * Math.PI) / 180;
+
+      ctx.clearRect(0, 0, size, size);
+
+      for (let i = 0; i < SLICE_COUNT; i++) {
+        // نبدأ من الأعلى (-90 درجة) بحيث يكون المؤشر العلوي في المنتصف تماماً
+        const startAngle = -Math.PI / 2 + rotationRad + i * SLICE_RAD;
+        const endAngle = startAngle + SLICE_RAD;
+        const midAngle = startAngle + SLICE_RAD / 2;
+
+        // رسم القطاع
+        ctx.beginPath();
+        ctx.moveTo(center, center);
+        ctx.arc(center, center, radius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = PRIZES[i].bg;
+        ctx.fill();
+
+        // حد فاصل أنيق بين القطاعات
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        // رسم النص داخل القطاع بشكل واضح وغير متداخل
+        ctx.save();
+        ctx.translate(center, center);
+        ctx.rotate(midAngle + Math.PI / 2);
+
+        ctx.fillStyle = PRIZES[i].text;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "800 28px 'Cairo', sans-serif";
+
+        const lines = PRIZES[i].lines;
+        const textRadius = radius * 0.63;
+        const lineSpacing = 34;
+
+        if (lines.length === 2) {
+          ctx.fillText(lines[0], 0, -textRadius - lineSpacing / 2);
+          ctx.fillText(lines[1], 0, -textRadius + lineSpacing / 2);
+        } else {
+          ctx.fillText(PRIZES[i].label, 0, -textRadius);
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function getPrizeAtRotation(rotationDeg) {
+      const normalized = ((rotationDeg % 360) + 360) % 360;
+      const pointerLocalAngle = (360 - normalized) % 360;
+      const index = Math.floor(pointerLocalAngle / SLICE_DEG) % SLICE_COUNT;
+      return PRIZES[index];
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - t, 3);
+    }
+
+    function spinWheel() {
+      if (isSpinning || isSubmitted) return;
+
+      isSpinning = true;
+      spinBtn.disabled = true;
+      hideError();
+
+      // اختيار هدية عشوائية تماماً في كل مرة
+      const targetIndex = Math.floor(getCryptoRandomFloat() * SLICE_COUNT);
+      // زاوية عشوائية داخل القطاع المختار (بعيداً عن الحواف بمقدار 12 درجة)
+      const offsetInSlice = 12 + getCryptoRandomFloat() * (SLICE_DEG - 24);
+      const targetLocalAngle = targetIndex * SLICE_DEG + offsetInSlice;
+      const desiredFinalMod = (360 - targetLocalAngle + 360) % 360;
+
+      const currentMod = ((currentRotationDeg % 360) + 360) % 360;
+      let deltaMod = desiredFinalMod - currentMod;
+      if (deltaMod <= 0) deltaMod += 360;
+
+      const extraSpins = 5 + Math.floor(getCryptoRandomFloat() * 3); // 5 إلى 7 دورات كاملة
+      const startRotation = currentRotationDeg;
+      const totalDelta = extraSpins * 360 + deltaMod;
+      const durationMs = 4300;
+      let startTime = null;
+
+      function animate(timestamp) {
+        if (!startTime) startTime = timestamp;
+        const elapsed = timestamp - startTime;
+        const progress = Math.min(elapsed / durationMs, 1);
+        const eased = easeOutCubic(progress);
+
+        currentRotationDeg = startRotation + totalDelta * eased;
+        drawWheel(currentRotationDeg);
+
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          currentRotationDeg = startRotation + totalDelta;
+          drawWheel(currentRotationDeg);
+
+          const selected = getPrizeAtRotation(currentRotationDeg);
+          wonPrize = selected.label;
+
+          prizeBannerValue.textContent = wonPrize;
+          prizeBanner.classList.add("visible");
+
+          isSpinning = false;
+          spinBtn.disabled = false;
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    function showError(message) {
+      formError.textContent = message;
+      formError.classList.add("visible");
+    }
+
+    function hideError() {
+      formError.textContent = "";
+      formError.classList.remove("visible");
+    }
+
+    function setLoadingState(loading) {
+      submitBtn.disabled = loading;
+      submitBtn.classList.toggle("loading", loading);
+      submitBtnText.textContent = loading ? "جاري الإرسال..." : "تأكيد المشاركة";
+    }
+
+    spinBtn.addEventListener("click", spinWheel);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      hideError();
+
+      if (isSpinning) {
+        showError("يرجى الانتظار حتى تتوقف العجلة.");
+        return;
+      }
+
+      if (!wonPrize) {
+        showError("يرجى تدوير العجلة أولاً للحصول على هديتك.");
+        return;
+      }
+
+      const firstName = firstNameInput.value.trim();
+      const lastName = lastNameInput.value.trim();
+      const phone = phoneInput.value.trim();
+
+      if (!firstName || !lastName || !phone) {
+        showError("يرجى ملء جميع الحقول المطلوبة قبل تأكيد المشاركة.");
+        return;
+      }
+
+      if (firebaseConfig.apiKey === "YOUR_API_KEY" || firebaseConfig.projectId === "YOUR_PROJECT_ID") {
+        showError("يرجى إضافة مفاتيح firebaseConfig الخاصة بمشروعك قبل الإرسال.");
+        return;
+      }
+
+      setLoadingState(true);
+
+      try {
+        await addDoc(collection(db, "participants"), {
+          firstName,
+          lastName,
+          phone,
+          prize: wonPrize,
+          delivered: false,
+          createdAt: serverTimestamp()
+        });
+
+        isSubmitted = true;
+        spinBtn.disabled = true;
+
+        resFirstName.textContent = firstName;
+        resLastName.textContent = lastName;
+        resPhone.textContent = phone;
+        resPrize.textContent = wonPrize;
+
+        form.style.display = "none";
+        resultCard.classList.add("visible");
+      } catch (error) {
+        console.error("Firestore submission error:", error);
+        showError("حدث خطأ أثناء حفظ البيانات. يرجى المحاولة مرة أخرى.");
+      } finally {
+        setLoadingState(false);
+      }
+    });
+
+    // الرسم المبدئي للعجلة عند تحميل الصفحة
+    drawWheel(currentRotationDeg);
+  </script>
+</body>
+</html>

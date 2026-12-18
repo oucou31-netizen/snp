@@ -1,0 +1,867 @@
+<!--
+  ====================================================================
+  لوحة تحكم المدير الخاصة بمتابعة الفائزين وتسليم الهدايا
+  ====================================================================
+  قواعد الأمان المطلوبة في Firebase Firestore:
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      match /participants/{document=**} {
+        allow create: if true;
+        allow read, update, delete: if request.auth != null;
+      }
+    }
+  }
+
+  ملاحظة أمنية مهمة:
+  في Firebase Console -> Authentication -> Sign-in method:
+  فعّل "Email/Password" ثم أضف حسابك الإداري فقط من تبويب Users.
+-->
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم - قائمة الفائزين</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-yellow-start: #fffbeb;
+      --bg-yellow-mid: #fef08a;
+      --bg-yellow-end: #fde047;
+      --card-bg: #ffffff;
+      --card-tint: #fffdf5;
+      --primary: #eab308;
+      --primary-dark: #ca8a04;
+      --primary-darker: #854d0e;
+      --text-main: #1f2937;
+      --text-muted: #6b7280;
+      --border-soft: #fde68a;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --pending-bg: #fef9c3;
+      --pending-text: #854d0e;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+      --error-border: #fecaca;
+      --shadow-card: 0 20px 50px rgba(161, 98, 7, 0.14), 0 4px 16px rgba(234, 179, 8, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(145deg, var(--bg-yellow-start) 0%, var(--bg-yellow-mid) 48%, var(--bg-yellow-end) 100%);
+      color: var(--text-main);
+      padding: 24px 16px;
+      line-height: 1.6;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    /* Login Card */
+    .login-wrapper {
+      min-height: calc(100vh - 48px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 440px;
+      background: linear-gradient(180deg, var(--card-bg) 0%, var(--card-tint) 100%);
+      border-radius: 26px;
+      padding: 30px 24px;
+      box-shadow: var(--shadow-card);
+      border: 1.5px solid rgba(250, 204, 21, 0.55);
+    }
+
+    .login-title {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: var(--primary-darker);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+
+    .login-subtitle {
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      text-align: center;
+      margin-bottom: 22px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    .form-input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #ffffff;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 12px 14px;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .form-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.25);
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      width: 100%;
+      font-family: inherit;
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: #422006;
+      background: linear-gradient(135deg, #fde047 0%, #facc15 50%, #eab308 100%);
+      padding: 13px 20px;
+      border-radius: 14px;
+      box-shadow: 0 8px 18px rgba(234, 179, 8, 0.28);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.68;
+      cursor: not-allowed;
+    }
+
+    .error-alert {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid var(--error-border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: none;
+      text-align: center;
+    }
+
+    .error-alert.visible {
+      display: block;
+    }
+
+    /* Dashboard */
+    .dashboard-shell {
+      display: none;
+      background: linear-gradient(180deg, var(--card-bg) 0%, var(--card-tint) 100%);
+      border-radius: 28px;
+      padding: 26px 24px;
+      box-shadow: var(--shadow-card);
+      border: 1.5px solid rgba(250, 204, 21, 0.55);
+    }
+
+    .dashboard-shell.visible {
+      display: block;
+    }
+
+    .dashboard-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1.5px solid var(--border-soft);
+    }
+
+    .dashboard-title {
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--primary-darker);
+    }
+
+    .dashboard-user {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 1.5px solid var(--border-soft);
+      background: #ffffff;
+      color: var(--primary-darker);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 9px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn-secondary:hover {
+      background: #fefce8;
+      border-color: var(--primary);
+    }
+
+    .btn-logout {
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+
+    .btn-logout:hover {
+      background: #fef2f2;
+      border-color: #f87171;
+    }
+
+    /* Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: #ffffff;
+      border: 1.5px solid #fef08a;
+      border-radius: 18px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.65rem;
+      font-weight: 900;
+      color: var(--primary-darker);
+    }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+      align-items: center;
+    }
+
+    .search-input {
+      flex: 1 1 240px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid #e5e7eb;
+      background: #ffffff;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+    }
+
+    .filter-select {
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid #e5e7eb;
+      background: #ffffff;
+      color: var(--text-main);
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      background: #ffffff;
+      border: 1.5px solid #fef08a;
+      border-radius: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 700px;
+    }
+
+    thead th {
+      background: #fefce8;
+      color: var(--primary-darker);
+      font-size: 0.9rem;
+      font-weight: 800;
+      text-align: right;
+      padding: 14px 14px;
+      border-bottom: 1.5px solid #fef08a;
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 13px 14px;
+      border-bottom: 1px solid #f3f4f6;
+      font-size: 0.94rem;
+      font-weight: 600;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #fffdf5;
+    }
+
+    .prize-pill {
+      display: inline-block;
+      background: #fef9c3;
+      color: #854d0e;
+      border: 1px solid #fde047;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.86rem;
+      white-space: nowrap;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .status-badge.delivered {
+      background: var(--success-bg);
+      color: var(--success-text);
+    }
+
+    .status-badge.pending {
+      background: var(--pending-bg);
+      color: var(--pending-text);
+    }
+
+    .action-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-toggle {
+      appearance: none;
+      border: 1.5px solid #fde047;
+      background: #fefce8;
+      color: #854d0e;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-toggle:hover {
+      background: #fef08a;
+    }
+
+    .btn-delete {
+      appearance: none;
+      border: 1.5px solid #fecaca;
+      background: #fff;
+      color: #b91c1c;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-delete:hover {
+      background: #fef2f2;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    @media (max-width: 640px) {
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .dashboard-shell {
+        padding: 20px 14px;
+        border-radius: 22px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- شاشة تسجيل دخول المدير -->
+    <div id="loginWrapper" class="login-wrapper">
+      <div class="login-card">
+        <h1 class="login-title">تسجيل دخول لوحة التحكم</h1>
+        <p class="login-subtitle">أدخل بريدك الإلكتروني وكلمة المرور لعرض الفائزين وتسليم الهدايا</p>
+
+        <div id="loginError" class="error-alert" role="alert"></div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="adminEmail" class="form-label">البريد الإلكتروني</label>
+            <input
+              type="email"
+              id="adminEmail"
+              dir="ltr"
+              class="form-input"
+              placeholder="admin@example.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="adminPassword" class="form-label">كلمة المرور</label>
+            <input
+              type="password"
+              id="adminPassword"
+              dir="ltr"
+              class="form-input"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+
+          <button type="submit" id="loginBtn" class="btn-primary">دخول إلى لوحة التحكم</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- واجهة لوحة التحكم -->
+    <section id="dashboardShell" class="dashboard-shell" aria-label="لوحة تحكم الفائزين">
+      <header class="dashboard-header">
+        <div>
+          <h1 class="dashboard-title">لوحة متابعة الفائزين</h1>
+          <div id="adminEmailLabel" class="dashboard-user"></div>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="exportCsvBtn" class="btn-secondary">تصدير CSV</button>
+          <button type="button" id="logoutBtn" class="btn-secondary btn-logout">تسجيل الخروج</button>
+        </div>
+      </header>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">إجمالي المشاركين</div>
+          <div id="totalCount" class="stat-value">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">بانتظار التسليم</div>
+          <div id="pendingCount" class="stat-value">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">تم تسليم الهدية</div>
+          <div id="deliveredCount" class="stat-value">0</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="ابحث بالاسم أو رقم الهاتف أو الهدية..."
+        />
+        <select id="statusFilter" class="filter-select" aria-label="تصفية حسب الحالة">
+          <option value="all">الكل</option>
+          <option value="pending">بانتظار التسليم</option>
+          <option value="delivered">تم التسليم</option>
+        </select>
+      </div>
+
+      <div id="dashboardError" class="error-alert" role="alert"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>الاسم الكامل</th>
+              <th>رقم الهاتف</th>
+              <th>الهدية الفائزة</th>
+              <th>تاريخ المشاركة</th>
+              <th>الحالة</th>
+              <th>إجراء</th>
+            </tr>
+          </thead>
+          <tbody id="winnersTableBody">
+            <tr>
+              <td colspan="6" class="empty-state">جاري تحميل البيانات...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      query,
+      orderBy,
+      onSnapshot,
+      doc,
+      updateDoc,
+      deleteDoc
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // =========================================================================
+    // إعدادات Firebase - استخدم نفس مفاتيح مشروعك الموجودة في index.html
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const loginWrapper = document.getElementById("loginWrapper");
+    const dashboardShell = document.getElementById("dashboardShell");
+    const loginForm = document.getElementById("loginForm");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginError = document.getElementById("loginError");
+    const adminEmailInput = document.getElementById("adminEmail");
+    const adminPasswordInput = document.getElementById("adminPassword");
+    const adminEmailLabel = document.getElementById("adminEmailLabel");
+
+    const totalCountEl = document.getElementById("totalCount");
+    const pendingCountEl = document.getElementById("pendingCount");
+    const deliveredCountEl = document.getElementById("deliveredCount");
+    const searchInput = document.getElementById("searchInput");
+    const statusFilter = document.getElementById("statusFilter");
+    const winnersTableBody = document.getElementById("winnersTableBody");
+    const dashboardError = document.getElementById("dashboardError");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const exportCsvBtn = document.getElementById("exportCsvBtn");
+
+    let allParticipants = [];
+    let unsubscribeSnapshot = null;
+
+    function showAlert(el, message) {
+      el.textContent = message;
+      el.classList.add("visible");
+    }
+
+    function hideAlert(el) {
+      el.textContent = "";
+      el.classList.remove("visible");
+    }
+
+    function formatDate(ts) {
+      if (!ts) return "—";
+      const date = typeof ts.toDate === "function" ? ts.toDate() : new Date(ts);
+      return date.toLocaleString("ar-DZ", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function updateStats() {
+      const total = allParticipants.length;
+      const delivered = allParticipants.filter((p) => p.delivered === true).length;
+      const pending = total - delivered;
+
+      totalCountEl.textContent = total;
+      deliveredCountEl.textContent = delivered;
+      pendingCountEl.textContent = pending;
+    }
+
+    function renderTable() {
+      const searchTerm = searchInput.value.trim().toLowerCase();
+      const filterValue = statusFilter.value;
+
+      const filtered = allParticipants.filter((item) => {
+        const isDelivered = item.delivered === true;
+        if (filterValue === "delivered" && !isDelivered) return false;
+        if (filterValue === "pending" && isDelivered) return false;
+
+        if (!searchTerm) return true;
+        const fullName = `${item.firstName || ""} ${item.lastName || ""}`.toLowerCase();
+        const phone = String(item.phone || "").toLowerCase();
+        const prize = String(item.prize || "").toLowerCase();
+        return (
+          fullName.includes(searchTerm) ||
+          phone.includes(searchTerm) ||
+          prize.includes(searchTerm)
+        );
+      });
+
+      if (filtered.length === 0) {
+        winnersTableBody.innerHTML =
+          '<tr><td colspan="6" class="empty-state">لا توجد بيانات مطابقة حالياً.</td></tr>';
+        return;
+      }
+
+      winnersTableBody.innerHTML = "";
+
+      filtered.forEach((item) => {
+        const tr = document.createElement("tr");
+
+        const nameTd = document.createElement("td");
+        nameTd.textContent = `${item.firstName || ""} ${item.lastName || ""}`.trim() || "—";
+
+        const phoneTd = document.createElement("td");
+        phoneTd.dir = "ltr";
+        phoneTd.style.textAlign = "right";
+        phoneTd.textContent = item.phone || "—";
+
+        const prizeTd = document.createElement("td");
+        const prizeSpan = document.createElement("span");
+        prizeSpan.className = "prize-pill";
+        prizeSpan.textContent = item.prize || "—";
+        prizeTd.appendChild(prizeSpan);
+
+        const dateTd = document.createElement("td");
+        dateTd.textContent = formatDate(item.createdAt);
+
+        const statusTd = document.createElement("td");
+        const statusSpan = document.createElement("span");
+        const isDelivered = item.delivered === true;
+        statusSpan.className = `status-badge ${isDelivered ? "delivered" : "pending"}`;
+        statusSpan.textContent = isDelivered ? "تم التسليم" : "بانتظار التسليم";
+        statusTd.appendChild(statusSpan);
+
+        const actionTd = document.createElement("td");
+        const actionWrap = document.createElement("div");
+        actionWrap.className = "action-group";
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "btn-toggle";
+        toggleBtn.textContent = isDelivered ? "إلغاء التسليم" : "تأكيد التسليم";
+        toggleBtn.addEventListener("click", () => toggleDelivery(item.id, !isDelivered));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-delete";
+        delBtn.textContent = "حذف";
+        delBtn.addEventListener("click", () => removeParticipant(item.id));
+
+        actionWrap.appendChild(toggleBtn);
+        actionWrap.appendChild(delBtn);
+        actionTd.appendChild(actionWrap);
+
+        tr.append(nameTd, phoneTd, prizeTd, dateTd, statusTd, actionTd);
+        winnersTableBody.appendChild(tr);
+      });
+    }
+
+    async function toggleDelivery(docId, newState) {
+      hideAlert(dashboardError);
+      try {
+        await updateDoc(doc(db, "participants", docId), {
+          delivered: newState
+        });
+      } catch (error) {
+        console.error("Update error:", error);
+        showAlert(dashboardError, "تعذر تحديث حالة التسليم. تأكد من صلاحيات Firestore.");
+      }
+    }
+
+    async function removeParticipant(docId) {
+      if (!confirm("هل تريد حذف هذا السجل نهائياً؟")) return;
+      hideAlert(dashboardError);
+      try {
+        await deleteDoc(doc(db, "participants", docId));
+      } catch (error) {
+        console.error("Delete error:", error);
+        showAlert(dashboardError, "تعذر حذف السجل.");
+      }
+    }
+
+    function startListeningToParticipants() {
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      const q = query(collection(db, "participants"), orderBy("createdAt", "desc"));
+
+      unsubscribeSnapshot = onSnapshot(
+        q,
+        (snapshot) => {
+          hideAlert(dashboardError);
+          allParticipants = snapshot.docs.map((d) => ({
+            id: d.id,
+            ...d.data()
+          }));
+          updateStats();
+          renderTable();
+        },
+        (error) => {
+          console.error("Firestore read error:", error);
+          showAlert(
+            dashboardError,
+            "تعذر قراءة قائمة الفائزين. تأكد من تحديث قواعد Firestore للسماح بالقراءة للمسجلين (request.auth != null)."
+          );
+          winnersTableBody.innerHTML =
+            '<tr><td colspan="6" class="empty-state">تعذر تحميل البيانات.</td></tr>';
+        }
+      );
+    }
+
+    function exportToCsv() {
+      if (allParticipants.length === 0) return;
+
+      const headers = ["الاسم الأول", "الاسم الثاني", "رقم الهاتف", "الهدية", "الحالة", "التاريخ"];
+      const rows = allParticipants.map((p) => [
+        p.firstName || "",
+        p.lastName || "",
+        p.phone || "",
+        p.prize || "",
+        p.delivered ? "تم التسليم" : "بانتظار التسليم",
+        formatDate(p.createdAt)
+      ]);
+
+      const escapeCsv = (val) => `"${String(val).replace(/"/g, '""')}"`;
+      const csvContent =
+        "\uFEFF" +
+        [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
+
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "winners.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideAlert(loginError);
+
+      if (firebaseConfig.apiKey === "YOUR_API_KEY") {
+        showAlert(loginError, "يرجى إضافة مفاتيح firebaseConfig في ملف admin.html أولاً.");
+        return;
+      }
+
+      const email = adminEmailInput.value.trim();
+      const password = adminPasswordInput.value;
+
+      loginBtn.disabled = true;
+      loginBtn.textContent = "جاري التحقق...";
+
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+        loginForm.reset();
+      } catch (error) {
+        console.error("Login error:", error);
+        showAlert(loginError, "بيانات الدخول غير صحيحة أو لم يتم تفعيل حساب المدير في Firebase.");
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.textContent = "دخول إلى لوحة التحكم";
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      await signOut(auth);
+    });
+
+    searchInput.addEventListener("input", renderTable);
+    statusFilter.addEventListener("change", renderTable);
+    exportCsvBtn.addEventListener("click", exportToCsv);
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        loginWrapper.style.display = "none";
+        dashboardShell.classList.add("visible");
+        adminEmailLabel.textContent = `الحساب المسجل: ${user.email || ""}`;
+        startListeningToParticipants();
+      } else {
+        dashboardShell.classList.remove("visible");
+        loginWrapper.style.display = "flex";
+        allParticipants = [];
+      }
+    });
+  </script>
+</body>
+</html>
